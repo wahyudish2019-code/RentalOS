@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { Activity, CarFront, CircleDollarSign, LogOut, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
 
@@ -15,7 +16,7 @@ type Vehicle = {
 };
 
 export default function Home() {
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,22 +46,28 @@ export default function Home() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  useEffect(() => {
-    if (session?.user) loadWorkspace();
-  }, [session]);
-
-  async function loadWorkspace() {
+  const loadWorkspace = useCallback(async () => {
     if (!supabase || !session?.user) return;
-    const { data: membership } = await supabase
+    const { data: membership, error: membershipError } = await supabase
       .from("memberships")
-      .select("tenant_id, tenants(id,name)")
+      .select("tenant_id")
       .eq("user_id", session.user.id)
       .limit(1)
       .maybeSingle();
 
+    if (membershipError) {
+      setMessage(membershipError.message);
+      return;
+    }
+
     if (membership?.tenant_id) {
       setTenantId(membership.tenant_id);
-      const tenant = membership.tenants as any;
+      const { data: tenant, error: tenantError } = await supabase
+        .from("tenants")
+        .select("name")
+        .eq("id", membership.tenant_id)
+        .maybeSingle();
+      if (tenantError) setMessage(tenantError.message);
       setTenantName(tenant?.name || "Workspace RentalOS");
       await loadVehicles(membership.tenant_id);
     } else {
@@ -68,7 +75,11 @@ export default function Home() {
       setVehicles([]);
       setMessage("Akun berhasil masuk. Buat workspace perusahaan untuk mulai menggunakan RentalOS.");
     }
-  }
+  }, [session]);
+
+  useEffect(() => {
+    if (session?.user) void loadWorkspace();
+  }, [session, loadWorkspace]);
 
   async function loadVehicles(id = tenantId) {
     if (!supabase || !id) return;
