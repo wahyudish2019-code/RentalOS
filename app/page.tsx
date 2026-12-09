@@ -109,7 +109,7 @@ export default function Home() {
     setMessage("");
     const { data: tenant, error } = await supabase
       .from("tenants")
-      .insert({ name: tenantName.trim(), owner_id: session.user.id })
+      .insert({ name: tenantName.trim(), owner_user_id: session.user.id, slug: tenantName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") })
       .select("id,name")
       .single();
     if (error) { setMessage(error.message); return; }
